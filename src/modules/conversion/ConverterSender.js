@@ -2,6 +2,8 @@ const ConfigManager = require("../../core/config/ConfigManager");
 const ClientManager = require("../../core/telegram/ClientManager");
 const ConversionBatch = require("../../models/ConversionBatch");
 const Link = require("../../models/Link");
+const { getFloodWaitSeconds, getSafeErrorMessage } = require("../../core/telegram/TelegramErrorUtils");
+const TelegramRateLimitManager = require("../../core/telegram/TelegramRateLimitManager");
 
 class ConverterSender {
   async sendBatch(batch, links) {
@@ -26,6 +28,16 @@ class ConverterSender {
     const client = ClientManager.getClient(account._id);
     if (!client) {
       console.error(`[ConverterSender] 🛑 Client for account ${account._id} not connected.`);
+      return;
+    }
+
+    const accountWaitSeconds = TelegramRateLimitManager.getRemainingSeconds(account._id);
+    if (accountWaitSeconds > 0) {
+      batch.status = "CREATED";
+      batch.retryAt = new Date(Date.now() + accountWaitSeconds * 1000);
+      batch.lastSendError = `Account FloodWait cooldown: ${accountWaitSeconds} seconds remaining`;
+      await batch.save();
+      console.log(`[ConverterSender] Account ${account._id} is cooling down. Batch ${batch._id} deferred for ${accountWaitSeconds}s.`);
       return;
     }
 
@@ -54,6 +66,8 @@ class ConverterSender {
       batch.status = "SENT";
       batch.converterAccountId = account._id;
       batch.sentAt = new Date();
+      batch.retryAt = null;
+      batch.lastSendError = null;
       await batch.save();
 
       // Update link statuses
@@ -71,11 +85,21 @@ class ConverterSender {
         `[ConverterSender] ⏳ Batch sent successfully! Waiting for bot response...`,
       );
     } catch (err) {
-      console.error(
-        `[ConverterSender] ❌ Failed to send batch ${batch._id}:`,
-        err.message,
-      );
+      const floodWaitSeconds = getFloodWaitSeconds(err);
+      const safeError = getSafeErrorMessage(err);
+      if (floodWaitSeconds) {
+        TelegramRateLimitManager.deferAccount(account._id, floodWaitSeconds, 'conversion batch send');
+        batch.status = "CREATED";
+        batch.retryAt = new Date(Date.now() + floodWaitSeconds * 1000);
+        batch.lastSendError = `Telegram FloodWait: retry after ${floodWaitSeconds} seconds`;
+        await batch.save();
+        console.warn(`[ConverterSender] Telegram FloodWait | account=${account._id} | waitSeconds=${floodWaitSeconds}. Batch ${batch._id} remains CREATED and will retry after the wait.`);
+        return;
+      }
+
+      console.error(`[ConverterSender] Failed to send batch ${batch._id}: ${safeError}`);
       batch.status = "FAILED_TO_SEND";
+      batch.lastSendError = safeError;
       await batch.save();
 
       await Link.updateMany(

@@ -53,5 +53,16 @@
     "mediaDownloadEnabled": true,
     "channelCategoryOrNiche": "Diskwala",
     "broadcastTo": ["-1005756102638", "-1005677697420"]
+  },
+  {
+    "telegramChannelId": "-1005961668783",
+    "telegramChannelUsername": "Channel by JN",
+    "title": "Channel by JN",
+    "ownerAccountId": "NimbaRam",
+    "historySyncEnabled": false,
+    "historySyncLimit": 200,
+    "mediaDownloadEnabled": true,
+    "channelCategoryOrNiche": "Diskwala",
+    "broadcastTo": ["-1005756102638", "-1005677697420"]
   }
 ]

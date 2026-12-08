@@ -18,5 +18,9 @@ const broadcastTaskSchema = new mongoose.Schema({
 
 broadcastTaskSchema.index({ status: 1, scheduledAt: 1 });
 broadcastTaskSchema.index({ linkId: 1 });
+// Supports rolling global, account-wise and destination-wise quota checks.
+broadcastTaskSchema.index({ status: 1, completedAt: 1 });
+broadcastTaskSchema.index({ broadcasterAccountId: 1, status: 1, completedAt: 1 });
+broadcastTaskSchema.index({ destinationChannelId: 1, status: 1, completedAt: 1 });
 
 module.exports = mongoose.model('BroadcastTask', broadcastTaskSchema);

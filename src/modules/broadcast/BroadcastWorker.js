@@ -1,9 +1,13 @@
-const Link = require("../../models/Link");
-const BroadcastTask = require("../../models/BroadcastTask");
-const ConfigManager = require("../../core/config/ConfigManager");
-const ClientManager = require("../../core/telegram/ClientManager");
-const MediaDownloader = require("../media/MediaDownloader");
-const DeletionTask = require("../../models/DeletionTask");
+const Link = require('../../models/Link');
+const BroadcastTask = require('../../models/BroadcastTask');
+const ConfigManager = require('../../core/config/ConfigManager');
+const ClientManager = require('../../core/telegram/ClientManager');
+const MediaDownloader = require('../media/MediaDownloader');
+const DeletionTask = require('../../models/DeletionTask');
+const { getFloodWaitSeconds, getSafeErrorMessage } = require('../../core/telegram/TelegramErrorUtils');
+const TelegramRateLimitManager = require('../../core/telegram/TelegramRateLimitManager');
+const BroadcastRulesChecker = require('./BroadcastRulesChecker');
+const Logger = require('../../core/logging/Logger');
 
 class BroadcastWorker {
   constructor() {
@@ -12,11 +16,10 @@ class BroadcastWorker {
   }
 
   start() {
+    if (this.intervalId) return;
     const intervalMs = (ConfigManager.appConfig.pollInterval || 15) * 1000;
     this.intervalId = setInterval(() => this.run(), intervalMs);
-    console.log(
-      `[BroadcastWorker] Started polling for QUEUED tasks every ${intervalMs / 1000} seconds.`,
-    );
+    console.log(`[BroadcastWorker] Started polling for QUEUED tasks every ${intervalMs / 1000} seconds.`);
   }
 
   stop() {
@@ -31,34 +34,56 @@ class BroadcastWorker {
     this.isRunning = true;
     try {
       await this.processTasks();
-    } catch (err) {
-      console.error("[BroadcastWorker] Error:", err.message);
+    } catch (error) {
+      console.error('[BroadcastWorker] Error:', getSafeErrorMessage(error));
     } finally {
       this.isRunning = false;
     }
   }
 
+  _getMediaStatus(link) {
+    if (link.mediaStatus) return link.mediaStatus;
+    // Compatibility for records created before explicit mediaStatus existed.
+    if (!link.mediaId || link.mediaId === 'noMedia' || link.mediaId.startsWith('download disabled')) return 'NOT_REQUIRED';
+    if (link.mediaId === 'pending') return 'PENDING';
+    if (link.mediaId === 'processing') return 'PROCESSING';
+    if (link.mediaId.startsWith('error - ')) return 'FAILED';
+    return 'COMPLETED';
+  }
+
+  _getMediaWaitTimeoutMs() {
+    const configured = Number(ConfigManager.appConfig.broadcastMediaWaitTimeoutSeconds);
+    const seconds = Number.isFinite(configured) && configured > 0 ? configured : 240;
+    return seconds * 1000;
+  }
+
+  async _deferForMedia(task, link, reason) {
+    const pollSeconds = Number(ConfigManager.appConfig.pollInterval) || 15;
+    task.status = 'QUEUED';
+    task.startedAt = null;
+    task.scheduledAt = new Date(Date.now() + pollSeconds * 1000);
+    await task.save();
+    Logger.debug(`[BroadcastWorker] Waiting for media | task=${task._id} | link=${link._id} | status=${this._getMediaStatus(link)} | reason=${reason}.`);
+  }
+
   async processTasks() {
-    // Find QUEUED tasks that are ready to run
     const tasks = await BroadcastTask.find({
-      status: "QUEUED",
+      status: 'QUEUED',
       scheduledAt: { $lte: new Date() },
-    }).limit(10); // Process a few at a time to respect Telegram rate limits
+    }).limit(10);
 
     if (tasks.length === 0) return;
 
+    const limitDeferrals = { global: 0, account: 0, destination: 0 };
+    let earliestReleaseAt = null;
     for (const task of tasks) {
-      // Resolve destination channel title from config (for tracking arrays)
       const destChannels = ConfigManager.destinationChannels || [];
-      const destConfig = destChannels.find(
-        (d) => d.telegramChannelId === task.destinationChannelId,
-      );
+      const destConfig = destChannels.find((destination) => destination.telegramChannelId === task.destinationChannelId);
       const channelTitle = destConfig
         ? destConfig.title || destConfig.telegramChannelId
         : task.destinationChannelId;
 
-      // Mark as processing
-      task.status = "PROCESSING";
+      task.status = 'PROCESSING';
       task.startedAt = new Date();
       await task.save();
 
@@ -67,83 +92,103 @@ class BroadcastWorker {
         if (!link) throw new Error(`Link ${task.linkId} not found`);
 
         const client = ClientManager.getClient(task.broadcasterAccountId);
-        if (!client)
-          throw new Error(
-            `Client for account ${task.broadcasterAccountId} not found or disconnected`,
-          );
+        if (!client) throw new Error(`Client for account ${task.broadcasterAccountId} not found or disconnected`);
 
-        // Prepare message content per individual link
+        const accountWaitSeconds = TelegramRateLimitManager.getRemainingSeconds(task.broadcasterAccountId);
+        if (accountWaitSeconds > 0) {
+          task.status = 'QUEUED';
+          task.startedAt = null;
+          task.scheduledAt = new Date(Date.now() + accountWaitSeconds * 1000);
+          task.errorMessage = `Account FloodWait cooldown: ${accountWaitSeconds} seconds remaining`;
+          await task.save();
+          Logger.debug(`[BroadcastWorker] Account ${task.broadcasterAccountId} is cooling down; task ${task._id} deferred for ${accountWaitSeconds}s.`);
+          continue;
+        }
+
+        const broadcastRule = await BroadcastRulesChecker.check(task);
+        if (!broadcastRule.allowed) {
+          task.status = 'QUEUED';
+          task.startedAt = null;
+          task.scheduledAt = broadcastRule.releaseAt;
+          task.errorMessage = `Broadcast limit (${broadcastRule.scope}): ${broadcastRule.reason}`;
+          await task.save();
+          const scope = String(broadcastRule.scope || 'global').toLowerCase();
+          if (scope === 'global') limitDeferrals.global += 1;
+          else if (scope.startsWith('account')) limitDeferrals.account += 1;
+          else if (scope.startsWith('destination')) limitDeferrals.destination += 1;
+          if (!earliestReleaseAt || broadcastRule.releaseAt < earliestReleaseAt) earliestReleaseAt = broadcastRule.releaseAt;
+          continue;
+        }
+
         const urlToSend = link.convertedUrl;
         const messageText = `${urlToSend}\n\nHow to watch video @how_to_watch\nPlease Join our Backup Channel @kaliya`;
-
-        console.log(
-          `[BroadcastWorker] Broadcasting task ${task._id} to ${task.destinationChannelId}...`,
-        );
-
+        const mediaStatus = this._getMediaStatus(link);
         let sentMessage;
+        let sendTextOnly = false;
 
-        // Check mediaId to determine how to send
-        if (!link.mediaId || link.mediaId === "noMedia" || link.mediaId.startsWith("download disabled")) {
-          // No media or disabled — send text only
-          sentMessage = await client.sendMessage(task.destinationChannelId, {
-            message: messageText,
-          });
-        } else if (link.mediaId === "pending" || link.mediaId === "processing") {
-          // Media download still queued or in progress — defer this task
-          console.log(
-            `[BroadcastWorker] ⏳ Media not ready yet (${link.mediaId}) for link ${link._id}. Deferring task ${task._id} by 30s...`,
-          );
-          task.status = "QUEUED";
-          task.startedAt = undefined;
-          task.scheduledAt = new Date(Date.now() + 30 * 1000);
-          await task.save();
+        if (mediaStatus === 'NOT_REQUIRED') {
+          sendTextOnly = true;
+        } else if (mediaStatus === 'PENDING') {
+          // Ensure the shared poller is alive, but do not start the media-wait
+          // deadline until MediaDownloader actually claims this record.
+          await ClientManager.startMediaDownloader();
+          await this._deferForMedia(task, link, 'download has not started');
           continue;
-        } else if (link.mediaId.startsWith("error - ")) {
-          // Media download failed — log warning and fall back to text-only
+        } else if (mediaStatus === 'PROCESSING') {
+          const startedAt = link.mediaDownloadStartedAt ? new Date(link.mediaDownloadStartedAt).getTime() : null;
+          if (!startedAt || !Number.isFinite(startedAt)) {
+            // Legacy or incomplete state: wait for downloader recovery; no deadline without a start time.
+            await this._deferForMedia(task, link, 'download start time is not available');
+            continue;
+          }
+
+          const elapsedMs = Date.now() - startedAt;
+          if (elapsedMs < this._getMediaWaitTimeoutMs()) {
+            await this._deferForMedia(task, link, 'download is still within its allowed wait window');
+            continue;
+          }
+
+          // This deadline is anchored to mediaDownloadStartedAt, never to the
+          // time the broadcast task first entered the queue.
           console.warn(
-            `[BroadcastWorker] ⚠️ Media download FAILED (${link.mediaId}). Sending text-only.`,
+            `[BroadcastWorker] Media wait deadline reached | task=${task._id} | link=${link._id} | elapsedSeconds=${Math.floor(elapsedMs / 1000)}. Sending text-only; the download may still finish for other tasks.`,
           );
-          sentMessage = await client.sendMessage(task.destinationChannelId, {
-            message: messageText,
-          });
-        } else {
-          // Valid mediaId (timestamp format) — file should be on disk
+          sendTextOnly = true;
+        } else if (mediaStatus === 'FAILED') {
+          console.warn(`[BroadcastWorker] Media download failed for link ${link._id}. Sending text-only.`);
+          sendTextOnly = true;
+        } else if (mediaStatus === 'COMPLETED') {
           const localFilePath = MediaDownloader.getFilePath(link.mediaId);
           if (localFilePath) {
-            console.log(
-              `[BroadcastWorker] 📎 Sending with media (${link.mediaId}) to ${task.destinationChannelId}...`,
-            );
+            console.log(`[BroadcastWorker] Sending media ${link.mediaId} to ${task.destinationChannelId}...`);
             sentMessage = await client.sendFile(task.destinationChannelId, {
               file: localFilePath,
               caption: messageText,
             });
           } else {
-            // File was deleted (cleaned up) — fall back to text
-            console.warn(
-              `[BroadcastWorker] ⚠️ Media file missing on disk for ${link.mediaId}. Sending text-only.`,
-            );
-            sentMessage = await client.sendMessage(task.destinationChannelId, {
-              message: messageText,
-            });
+            console.warn(`[BroadcastWorker] Completed media file is missing for ${link.mediaId}. Sending text-only.`);
+            sendTextOnly = true;
           }
+        } else {
+          throw new Error(`Unsupported media status '${mediaStatus}' for link ${link._id}`);
         }
 
+        if (sendTextOnly) {
+          sentMessage = await client.sendMessage(task.destinationChannelId, { message: messageText });
+        }
 
-        // Update task on success
-        task.status = "COMPLETED";
+        task.status = 'COMPLETED';
         task.completedAt = new Date();
-        if (sentMessage && sentMessage.id) {
-          task.telegramMessageId = sentMessage.id;
-        }
+        task.errorMessage = undefined;
+        if (sentMessage && sentMessage.id) task.telegramMessageId = sentMessage.id;
         await task.save();
 
-        // Feature: AutoDeletion (Create deletion task immediately)
         if (
-          sentMessage && 
-          sentMessage.id && 
-          destConfig && 
-          destConfig.autoDeletionAfterHours && 
-          typeof destConfig.autoDeletionAfterHours === "number"
+          sentMessage &&
+          sentMessage.id &&
+          destConfig &&
+          destConfig.autoDeletionAfterHours &&
+          typeof destConfig.autoDeletionAfterHours === 'number'
         ) {
           const deleteAfter = new Date(Date.now() + destConfig.autoDeletionAfterHours * 60 * 60 * 1000);
           await DeletionTask.create({
@@ -152,59 +197,64 @@ class BroadcastWorker {
             destinationChannelId: task.destinationChannelId,
             broadcasterAccountId: task.broadcasterAccountId,
             messageIdToDelete: sentMessage.id,
-            deleteAfter: deleteAfter,
-            status: "PENDING"
+            deleteAfter,
+            status: 'PENDING',
           });
-          console.log(`[BroadcastWorker] 🕒 Scheduled message ${sentMessage.id} in ${task.destinationChannelId} for auto-deletion at ${deleteAfter.toISOString()}.`);
+          console.log(`[BroadcastWorker] Scheduled message ${sentMessage.id} in ${task.destinationChannelId} for auto-deletion at ${deleteAfter.toISOString()}.`);
         }
 
-        // Move channel title: remove from pending, add to completed
         await Link.findByIdAndUpdate(task.linkId, {
           $push: { broadcastedOnChannels: channelTitle },
           $pull: { broadcastingTaskCreatedForChannels: channelTitle },
         });
-
-        console.log(
-          `[BroadcastWorker] ✅ Broadcast task ${task._id} completed successfully.`,
-        );
+        console.log(`[BroadcastWorker] Broadcast task ${task._id} completed successfully.`);
       } catch (error) {
-        console.error(
-          `[BroadcastWorker] ❌ Failed to broadcast task ${task._id}:`,
-          error.message,
-        );
-        task.status = "FAILED";
-        task.errorMessage = error.message;
-        task.completedAt = new Date();
-        await task.save();
+        const floodWaitSeconds = getFloodWaitSeconds(error);
+        const safeError = getSafeErrorMessage(error);
 
-        // Move channel title: remove from pending, add to failed
-        await Link.findByIdAndUpdate(task.linkId, {
-          $push: { broadcastingFailedOnChannels: channelTitle },
-          $pull: { broadcastingTaskCreatedForChannels: channelTitle },
-        });
+        if (floodWaitSeconds) {
+          TelegramRateLimitManager.deferAccount(task.broadcasterAccountId, floodWaitSeconds, 'broadcast');
+          task.status = 'QUEUED';
+          task.startedAt = null;
+          task.scheduledAt = new Date(Date.now() + floodWaitSeconds * 1000);
+          task.errorMessage = `Telegram FloodWait: retry scheduled after ${floodWaitSeconds} seconds`;
+          await task.save();
+          console.warn(
+            `[BroadcastWorker] Telegram FloodWait | account=${task.broadcasterAccountId} | destination=${task.destinationChannelId} | waitSeconds=${floodWaitSeconds}. Task re-queued without an early retry.`,
+          );
+        } else {
+          console.error(`[BroadcastWorker] Broadcast failed | task=${task._id} | error=${safeError}`);
+          task.status = 'FAILED';
+          task.errorMessage = safeError;
+          task.completedAt = new Date();
+          await task.save();
+
+          await Link.findByIdAndUpdate(task.linkId, {
+            $push: { broadcastingFailedOnChannels: channelTitle },
+            $pull: { broadcastingTaskCreatedForChannels: channelTitle },
+          });
+        }
       }
 
-      // Ensure we archive the link when all tasks finish
       await this.checkLinkArchival(task.linkId);
+    }
+
+    const deferredCount = Object.values(limitDeferrals).reduce((sum, count) => sum + count, 0);
+    if (deferredCount > 0) {
+      Logger.debug(`[BroadcastWorker] ${deferredCount} queued task(s) deferred by configured limits (global=${limitDeferrals.global}, account=${limitDeferrals.account}, destination=${limitDeferrals.destination}); earliest retry=${earliestReleaseAt ? earliestReleaseAt.toLocaleString() : 'scheduled'}.`);
     }
   }
 
   async checkLinkArchival(linkId) {
-    const allTasks = await BroadcastTask.find({ linkId: linkId });
-    const isCompleted = allTasks.every(
-      (t) => t.status === "COMPLETED" || t.status === "FAILED",
-    );
+    const allTasks = await BroadcastTask.find({ linkId });
+    const isCompleted = allTasks.every((task) => task.status === 'COMPLETED' || task.status === 'FAILED');
 
-    // Only archive if all tasks are processed (no QUEUED or PROCESSING)
     if (isCompleted && allTasks.length > 0) {
       const link = await Link.findById(linkId);
-      if (link && link.broadcastStatus !== "COMPLETED") {
-        link.broadcastStatus = "COMPLETED";
+      if (link && link.broadcastStatus !== 'COMPLETED') {
+        link.broadcastStatus = 'COMPLETED';
         await link.save();
-        console.log(
-          `[BroadcastWorker] 📦 Link ${link._id} is now fully ARCHIVED (All broadcasts done).`,
-        );
-        // Note: Media file cleanup is handled by MediaCleanupWorker based on disk thresholds.
+        console.log(`[BroadcastWorker] Link ${link._id} is now archived (all broadcasts finished).`);
       }
     }
   }

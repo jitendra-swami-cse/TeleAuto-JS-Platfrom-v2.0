@@ -5,8 +5,13 @@
     "title": "Japanese Videos",
     "ownerAccountId": "NimbaRam",
     "channelCategoryOrNiche": "Desi Diskwala",
-    "autoDeletionAfterHours": 0.05,
-    "allowedProviders": ["diskwala"]
+    "autoDeletionAfterHours": 24,
+    "allowedProviders": ["diskwala"],
+    "broadcastLimits": {
+      "maxPerHour": 20,
+      "maxPerDay": 20,
+      "minGapMinutes": 0.02
+    }
   },
   {
     "telegramChannelId": "-1005677697420",
@@ -14,7 +19,12 @@
     "title": "Best Videos",
     "ownerAccountId": "NimbaRam",
     "channelCategoryOrNiche": "Desi Diskwala",
-    "autoDeletionAfterHours": 0.05,
-    "allowedProviders": ["diskwala"]
+    "autoDeletionAfterHours": 24,
+    "allowedProviders": ["diskwala"],
+    "broadcastLimits": {
+      "maxPerHour": 60,
+      "maxPerDay": 60,
+      "minGapMinutes": 0.02
+    }
   }
 ]

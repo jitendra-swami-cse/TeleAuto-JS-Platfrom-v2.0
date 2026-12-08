@@ -19,6 +19,8 @@ const conversionBatchSchema = new mongoose.Schema(
     },
     linkIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Link" }],
     sentAt: { type: Date },
+    retryAt: { type: Date },
+    lastSendError: { type: String },
     completedAt: { type: Date },
   },
   { timestamps: true },

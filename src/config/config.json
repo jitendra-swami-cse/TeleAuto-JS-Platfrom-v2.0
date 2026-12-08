@@ -3,7 +3,6 @@
   "pollInterval": 15,
   "conversionTimeoutSeconds": 300,
   "messageCacheLimit": 1000,
-  "logRetentionDays": 30,
   "historySyncEnabled": true,
   "historySyncDefaultLimit": 100,
   "mediaDownloadEnabled": true,
@@ -11,15 +10,33 @@
   "converters": [
     {
       "providerId": "terabox",
-      "matchKeywords": ["tera", "1024tera"],
+      "matchKeywords": [
+        "tera",
+        "1024tera"
+      ],
       "botUsername": "@LinkConvertTeraAbot",
       "accountId": "JitendraNath"
     },
     {
       "providerId": "diskwala",
-      "matchKeywords": ["diskwala"],
+      "matchKeywords": [
+        "diskwala"
+      ],
       "botUsername": "@DW2DW_LinkConverterBot",
       "accountId": "JitendraNath"
     }
-  ]
+  ],
+  "mediaDownloadConcurrency": 1,
+  "mediaDownloadPollIntervalSeconds": 5,
+  "mediaMaxAttempts": 2,
+  "mediaProcessingTimeoutSeconds": 900,
+  "mediaRetryDelaySeconds": 15,
+  "broadcastMediaWaitTimeoutSeconds": 240,
+  "mediaShutdownWaitTimeoutSeconds": 30,
+  "logDirectory": "logs",
+  "logLevel": "info",
+  "systemSummaryIntervalMinutes": 5,
+  "broadcastLimits": {},
+  "deleteLogFilesAfterDays": 5,
+  "overwriteSummaryLogs": true
 }

@@ -5,23 +5,26 @@ const ConfigManager = require('../config/ConfigManager');
 
 class EventRouter {
   handleNewMessage(accountId) {
-    // We return a handler function that gramJS can use
     return async (event) => {
       const message = event.message;
+      if (!message) return;
 
-      // 1. Source Channel Routing
-      const sourceChannel = SourceChannelFilter.isSourceChannel(message);
-      if (sourceChannel) {
-        MonitoringModule.processMessage(message, accountId, sourceChannel);
-        return; // Handled
+      try {
+        // Source-channel processing and converter replies are independent routes.
+        const sourceChannel = SourceChannelFilter.isSourceChannel(message);
+        if (sourceChannel) {
+          await MonitoringModule.processMessage(message, accountId, sourceChannel);
+          return;
+        }
+
+        if (message.isPrivate && ConfigManager.appConfig.converters) {
+          await ConverterListener.processMessage(message, accountId);
+        }
+      } catch (error) {
+        console.error(
+          `[EventRouter][Account: ${accountId}] Message event processing failed | message=${message.id || 'unknown'} | error=${error.message}`,
+        );
       }
-      
-      // 2. Converter Bot Routing
-      if (message.isPrivate && ConfigManager.appConfig.converters) {
-         ConverterListener.processMessage(message, accountId);
-      }
-      
-      // Future: Broadcast Handler routing will go here
     };
   }
 }

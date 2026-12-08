@@ -1,0 +1,101 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "TeleAuto: Monitoring (live listener)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug-worker.js",
+      "args": [
+        "monitoring"
+      ],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    },
+    {
+      "name": "TeleAuto: Media Downloader",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug-worker.js",
+      "args": [
+        "media"
+      ],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    },
+    {
+      "name": "TeleAuto: Conversion",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug-worker.js",
+      "args": [
+        "conversion"
+      ],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    },
+    {
+      "name": "TeleAuto: Broadcast task creator",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug-worker.js",
+      "args": [
+        "broadcast-creator"
+      ],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    },
+    {
+      "name": "TeleAuto: Broadcast worker",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug-worker.js",
+      "args": [
+        "broadcast"
+      ],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    },
+    {
+      "name": "TeleAuto: All workers",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug-worker.js",
+      "args": [
+        "all"
+      ],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen",
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    }
+  ]
+}

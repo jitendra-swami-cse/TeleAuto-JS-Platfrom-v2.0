@@ -44,10 +44,16 @@ class BatchBuilder {
     });
 
     if (activeBatch) {
-      console.log(
-        `[BatchBuilder] 🔄 Active batch already processing. ${activeBatch._id}`,
-      );
-      return; // Already an active batch being processed, wait.
+      if (activeBatch.status === 'CREATED' && (!activeBatch.retryAt || activeBatch.retryAt <= new Date())) {
+        const retryLinks = await Link.find({ _id: { $in: activeBatch.linkIds } });
+        if (retryLinks.length > 0) {
+          console.log(`[BatchBuilder] Retrying created batch ${activeBatch._id}.`);
+          await ConverterSender.sendBatch(activeBatch, retryLinks);
+        }
+      } else {
+        console.log(`[BatchBuilder] Active batch ${activeBatch._id} is ${activeBatch.status}; waiting for its next action.`);
+      }
+      return; // Preserve the single-active-batch rule.
     }
 
     const batchSize = ConfigManager.appConfig.batchSize || 10;

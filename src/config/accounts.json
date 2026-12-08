@@ -3,10 +3,15 @@
     "_id": "JitendraNath",
     "phoneNumber": "918949972852",
     "enabled": true,
-    "monitoringEnabled": false,
+    "monitoringEnabled": true,
     "conversionEnabled": true,
     "broadcastingEnabled": false,
-    "sessionFile": "jitendranath.session"
+    "sessionFile": "jitendranath.session",
+    "broadcastLimits": {
+      "maxPerHour": 12,
+      "maxPerDay": 60,
+      "minGapMinutes": 3
+    }
   },
   {
     "_id": "NimbaRam",
@@ -15,6 +20,11 @@
     "monitoringEnabled": true,
     "conversionEnabled": false,
     "broadcastingEnabled": true,
-    "sessionFile": "nimbaram.session"
+    "sessionFile": "nimbaram.session",
+    "broadcastLimits": {
+      "maxPerHour": 80,
+      "maxPerDay": 80,
+      "minGapMinutes": 0.02
+    }
   }
 ]

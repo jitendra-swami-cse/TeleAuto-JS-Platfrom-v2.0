@@ -76,15 +76,12 @@ class MediaCleanupWorker {
       `[MediaCleanupWorker] ⚠️ Threshold exceeded (count: ${countExceeded}, size: ${sizeExceeded}). Starting FIFO cleanup...`,
     );
 
-    // Step 3: Get mediaIds of ARCHIVED links with a successfully downloaded file
-    // Exclude state-encoding values: noMedia, pending, processing, error - ...
+    // Step 3: Get mediaIds of archived links whose explicit media status is COMPLETED.
     const archivedLinks = await Link.find(
       {
         broadcastStatus: "COMPLETED",
-        mediaId: {
-          $nin: ["noMedia", "pending", "processing"],
-          $not: /^error - /,
-        },
+        mediaStatus: "COMPLETED",
+        mediaId: { $nin: ["noMedia", "pending", "processing"] },
       },
       { mediaId: 1 }
     ).lean();
@@ -99,7 +96,7 @@ class MediaCleanupWorker {
     const archivedMediaIds = new Set(archivedLinks.map((l) => l.mediaId));
 
     // Step 4: Filter files to only those belonging to archived links
-    // File names are like: 20261001-143015-001.mp4 — the mediaId is the name without extension
+    // File names include Telegram message time, source channel ID, message ID, and sequence.
     const deletableFiles = allFiles
       .filter((f) => {
         const mediaId = path.parse(f.fileName).name; // strip extension

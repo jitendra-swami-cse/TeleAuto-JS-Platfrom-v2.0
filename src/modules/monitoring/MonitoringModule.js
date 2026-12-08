@@ -30,6 +30,7 @@ class MonitoringModule {
     // Determine mediaId initial value
     const hasMediaAttachment = !!(message.media && message.date);
     let mediaId = "noMedia";
+    let mediaStatus = "NOT_REQUIRED";
 
     if (hasMediaAttachment) {
       if (ConfigManager.appConfig.mediaDownloadEnabled === false) {
@@ -38,6 +39,7 @@ class MonitoringModule {
         mediaId = `download disabled for channel '${channelName || sourceChannel.telegramChannelId}'`;
       } else {
         mediaId = "pending";
+        mediaStatus = "PENDING";
       }
     }
 
@@ -111,6 +113,8 @@ class MonitoringModule {
           normalizedUrl: normalizedUrl,
           providerId: matchedProviderId,
           mediaId: mediaId,
+          mediaStatus: mediaStatus,
+          mediaDownloadAttempts: 0,
         });
         console.log(
           `[MonitoringModule] ✅ Link created: ${normalizedUrl} (media: ${mediaId})`,
@@ -129,18 +133,9 @@ class MonitoringModule {
       }
     }
 
-    // If media present AND set to pending, ensure the sequential MediaDownloader is running
-    if (mediaId === "pending") {
-      if (ClientManager.isMediaDownloader === "stopped") {
-        console.log(
-          `[MonitoringModule] 🎬 Starting MediaDownloader polling for pending media...`,
-        );
-        ClientManager.startMediaDownloader();
-      } else {
-        console.log(
-          `[MonitoringModule] 🎬 MediaDownloader already running, pending media queued.`,
-        );
-      }
+    // Start the shared downloader only when the database actually contains pending media.
+    if (mediaStatus === "PENDING") {
+      await ClientManager.startMediaDownloader();
     }
 
     console.log(`----------------------------------------------------`);

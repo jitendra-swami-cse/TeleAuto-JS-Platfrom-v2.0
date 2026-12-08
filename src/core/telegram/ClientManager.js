@@ -20,7 +20,7 @@ class ClientManager {
     const session = SessionManager.loadSession(account.sessionFile);
     const client = ClientFactory.createClient(session, apiId, apiHash);
 
-    console.log(`[ClientManager] Connecting account ${account._id} (${account.phoneNumber})...`);
+    console.log(`[ClientManager] Connecting account ${account._id}...`);
     
     // We try to connect. If session is empty or invalid, we will need to login.
     await client.connect();
@@ -55,25 +55,32 @@ class ClientManager {
     return this.clients.get(accountId);
   }
 
-  startMediaDownloader() {
-    if (this.isMediaDownloader === 'running') return;
-    this.isMediaDownloader = 'running';
-    // Lazy-require to avoid circular dependency
+  async startMediaDownloader() {
+    // Lazy-require to avoid circular dependency. The downloader performs its
+    // one-time legacy migration/recovery and starts only when PENDING records exist.
     const MediaDownloader = require('../../modules/media/MediaDownloader');
-    MediaDownloader.start();
+    const started = await MediaDownloader.startIfPending();
+    this.isMediaDownloader = started ? 'running' : 'stopped';
+    return started;
   }
 
-  stopMediaDownloader() {
-    this.isMediaDownloader = 'stopped';
+  async stopMediaDownloader(options = {}) {
     const MediaDownloader = require('../../modules/media/MediaDownloader');
-    MediaDownloader.stop();
+    await MediaDownloader.stop(options);
+    this.isMediaDownloader = 'stopped';
   }
   
   async disconnectAll() {
     for (const [id, client] of this.clients) {
-      console.log(`[ClientManager] Disconnecting account ${id}...`);
-      await client.disconnect();
+      try {
+        console.log(`[ClientManager] Disconnecting account ${id}...`);
+        await client.disconnect();
+        console.log(`[ClientManager] Account ${id} disconnected.`);
+      } catch (error) {
+        console.error(`[ClientManager] Failed to disconnect account ${id}: ${error.message}`);
+      }
     }
+    this.clients.clear();
     LoginWizard.close();
   }
 }

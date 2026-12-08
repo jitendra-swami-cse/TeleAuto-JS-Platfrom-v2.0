@@ -4,7 +4,8 @@
   "description": "TeleAuto Platform v1.0",
   "main": "src/index.js",
   "scripts": {
-    "start": "node src/index.js start"
+    "start": "node src/index.js start",
+    "test:phase3-4": "node test/phase3-4.test.js"
   },
   "dependencies": {
     "commander": "^14.0.1",

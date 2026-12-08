@@ -1,6 +1,8 @@
 const DeletionTask = require("../../models/DeletionTask");
 const ClientManager = require("../../core/telegram/ClientManager");
 const ConfigManager = require("../../core/config/ConfigManager");
+const { getFloodWaitSeconds, getSafeErrorMessage } = require("../../core/telegram/TelegramErrorUtils");
+const TelegramRateLimitManager = require("../../core/telegram/TelegramRateLimitManager");
 
 class DeletionWorker {
   constructor() {
@@ -53,6 +55,14 @@ class DeletionWorker {
            throw new Error(`Client for account ${task.broadcasterAccountId} not found or disconnected.`);
         }
 
+        const accountWaitSeconds = TelegramRateLimitManager.getRemainingSeconds(task.broadcasterAccountId);
+        if (accountWaitSeconds > 0) {
+          task.deleteAfter = new Date(Date.now() + accountWaitSeconds * 1000);
+          task.errorMessage = `Account FloodWait cooldown: ${accountWaitSeconds} seconds remaining`;
+          await task.save();
+          continue;
+        }
+
         // Send deletion request to Telegram API
         await client.deleteMessages(task.destinationChannelId, [task.messageIdToDelete], { revoke: true });
 
@@ -62,10 +72,20 @@ class DeletionWorker {
         console.log(`[DeletionWorker] ✅ Successfully deleted message ${task.messageIdToDelete} in channel ${task.destinationChannelId}.`);
 
       } catch (error) {
-        console.error(`[DeletionWorker] ❌ Failed to delete message ${task.messageIdToDelete} for task ${task._id}:`, error.message);
-        task.status = "FAILED";
-        task.errorMessage = error.message;
-        await task.save();
+        const floodWaitSeconds = getFloodWaitSeconds(error);
+        const safeError = getSafeErrorMessage(error);
+        if (floodWaitSeconds) {
+          TelegramRateLimitManager.deferAccount(task.broadcasterAccountId, floodWaitSeconds, 'message deletion');
+          task.deleteAfter = new Date(Date.now() + floodWaitSeconds * 1000);
+          task.errorMessage = `Telegram FloodWait: retry after ${floodWaitSeconds} seconds`;
+          await task.save();
+          console.warn(`[DeletionWorker] Telegram FloodWait | account=${task.broadcasterAccountId} | waitSeconds=${floodWaitSeconds}. Deletion task ${task._id} rescheduled.`);
+        } else {
+          console.error(`[DeletionWorker] Failed to delete message ${task.messageIdToDelete} for task ${task._id}: ${safeError}`);
+          task.status = "FAILED";
+          task.errorMessage = safeError;
+          await task.save();
+        }
       }
     }
   }
