@@ -1,24 +1,57 @@
 [
   {
-    "telegramChannelId": "-1004324690702",
-    "telegramChannelUsername": "For Dest 5 n 6",
-    "title": "For Dest 5 n 6",
-    "ownerAccountId": "acc001",
-    "historySyncEnabled": false,
-    "historySyncLimit": 200,
+    "telegramChannelId": "-1003913577855",
+    "telegramChannelUsername": "Jannat 3",
+    "title": "Jannat 3",
+    "ownerAccountId": "NimbaRam",
+    "historySyncEnabled": true,
+    "historySyncLimit": 20,
     "mediaDownloadEnabled": true,
-    "channelCategoryOrNiche": "not given",
-    "broadcastTo": ["-1002033559541", "-1002131370428"]
+    "channelCategoryOrNiche": "Diskwala",
+    "broadcastTo": ["-1005756102638", "-1005677697420"]
   },
   {
-    "telegramChannelId": "-1004309094068",
-    "telegramChannelUsername": "Dest 1 n 3",
-    "title": "Dest 1 n 3",
-    "ownerAccountId": "acc001",
+    "telegramChannelId": "-1003759969956",
+    "telegramChannelUsername": "Instagram All Post Links",
+    "title": "Instagram All Post Links",
+    "ownerAccountId": "NimbaRam",
+    "historySyncEnabled": true,
+    "historySyncLimit": 20,
+    "mediaDownloadEnabled": true,
+    "channelCategoryOrNiche": "Diskwala",
+    "broadcastTo": ["-1005756102638", "-1005677697420"]
+  },
+  {
+    "telegramChannelId": "-1003967142946",
+    "telegramChannelUsername": "Deshi Videos",
+    "title": "Deshi Videos",
+    "ownerAccountId": "NimbaRam",
+    "historySyncEnabled": true,
+    "historySyncLimit": 20,
+    "mediaDownloadEnabled": true,
+    "channelCategoryOrNiche": "Diskwala",
+    "broadcastTo": ["-1005756102638", "-1005677697420"]
+  },
+  {
+    "telegramChannelId": "-1004324312505",
+    "telegramChannelUsername": "Jannat 1",
+    "title": "Jannat 1",
+    "ownerAccountId": "NimbaRam",
     "historySyncEnabled": false,
     "historySyncLimit": 200,
     "mediaDownloadEnabled": true,
-    "channelCategoryOrNiche": "not given",
-    "broadcastTo": ["-1002052812178", "-1002109211628"]
+    "channelCategoryOrNiche": "Diskwala",
+    "broadcastTo": ["-1005756102638", "-1005677697420"]
+  },
+  {
+    "telegramChannelId": "-1003983523807",
+    "telegramChannelUsername": "Russian Videos",
+    "title": "Russian Videos",
+    "ownerAccountId": "NimbaRam",
+    "historySyncEnabled": false,
+    "historySyncLimit": 200,
+    "mediaDownloadEnabled": true,
+    "channelCategoryOrNiche": "Diskwala",
+    "broadcastTo": ["-1005756102638", "-1005677697420"]
   }
 ]

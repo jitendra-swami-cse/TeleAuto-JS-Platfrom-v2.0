@@ -1,11 +1,20 @@
 [
   {
-    "_id": "acc001",
-    "phoneNumber": "918949972852"    ,
+    "_id": "JitendraNath",
+    "phoneNumber": "918949972852",
+    "enabled": true,
+    "monitoringEnabled": false,
+    "conversionEnabled": true,
+    "broadcastingEnabled": false,
+    "sessionFile": "jitendranath.session"
+  },
+  {
+    "_id": "NimbaRam",
+    "phoneNumber": "918233218376",
     "enabled": true,
     "monitoringEnabled": true,
-    "conversionEnabled": true,
+    "conversionEnabled": false,
     "broadcastingEnabled": true,
-    "sessionFile": "acc001.session"
+    "sessionFile": "nimbaram.session"
   }
 ]
