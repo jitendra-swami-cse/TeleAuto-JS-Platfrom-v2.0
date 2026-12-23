@@ -10,18 +10,13 @@
   "converters": [
     {
       "providerId": "terabox",
-      "matchKeywords": [
-        "tera",
-        "1024tera"
-      ],
+      "matchKeywords": ["tera", "1024tera"],
       "botUsername": "@LinkConvertTeraAbot",
       "accountId": "JitendraNath"
     },
     {
       "providerId": "diskwala",
-      "matchKeywords": [
-        "diskwala"
-      ],
+      "matchKeywords": ["diskwala"],
       "botUsername": "@DW2DW_LinkConverterBot",
       "accountId": "JitendraNath"
     }
