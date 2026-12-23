@@ -40,6 +40,8 @@ function getGroupFilter(link) {
 class MediaDownloader {
   constructor() {
     this.intervalId = null;
+    this.startedAt = null;
+    this.stoppedAt = null;
     this.isPolling = false;
     this.initialized = false;
     this.initializationPromise = null;
@@ -151,6 +153,8 @@ class MediaDownloader {
 
   start() {
     if (this.intervalId) return;
+    this.startedAt = new Date();
+    this.stoppedAt = null;
     this.stopping = false;
     const intervalMs = this.getPollIntervalMs();
     console.log(
@@ -165,6 +169,7 @@ class MediaDownloader {
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
+      this.stoppedAt = new Date();
       console.log('[MediaDownloader] Polling stopped.');
     }
 

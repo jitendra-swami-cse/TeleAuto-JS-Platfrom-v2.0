@@ -7,19 +7,34 @@ const TelegramRateLimitManager = require("../../core/telegram/TelegramRateLimitM
 class DeletionWorker {
   constructor() {
     this.intervalId = null;
+    this.startupTimeoutId = null;
     this.isRunning = false;
+    this.startedAt = null;
+    this.lastRunAt = null;
+    this.nextRunAt = null;
+    this.intervalMs = null;
   }
 
   start() {
+    if (this.intervalId) return;
     const intervalMinutes = ConfigManager.appConfig.autoDeletionCheckIntervalMinutes || 60;
-    const intervalMs = intervalMinutes * 60 * 1000;
-    this.intervalId = setInterval(() => this.run(), intervalMs);
+    this.intervalMs = intervalMinutes * 60 * 1000;
+    this.startedAt = new Date();
+    this.nextRunAt = new Date(Date.now() + 5000);
+    this.intervalId = setInterval(() => this.run(), this.intervalMs);
     console.log(`[DeletionWorker] Started polling for PENDING deletions every ${intervalMinutes} minute(s).`);
-    // Run immediately on start
-    setTimeout(() => this.run(), 5000);
+    // Run once shortly after startup, then follow the configured interval.
+    this.startupTimeoutId = setTimeout(() => {
+      this.startupTimeoutId = null;
+      this.run();
+    }, 5000);
   }
 
   stop() {
+    if (this.startupTimeoutId) {
+      clearTimeout(this.startupTimeoutId);
+      this.startupTimeoutId = null;
+    }
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
@@ -29,6 +44,8 @@ class DeletionWorker {
   async run() {
     if (this.isRunning) return;
     this.isRunning = true;
+    this.lastRunAt = new Date();
+    this.nextRunAt = this.intervalMs ? new Date(Date.now() + this.intervalMs) : null;
     try {
       await this.processTasks();
     } catch (err) {

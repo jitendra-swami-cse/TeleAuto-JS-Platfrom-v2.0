@@ -38,5 +38,7 @@
   "systemSummaryIntervalMinutes": 5,
   "broadcastLimits": {},
   "deleteLogFilesAfterDays": 5,
-  "overwriteSummaryLogs": true
+  "overwriteSummaryLogs": true,
+  "systemSummaryDashboardRefreshSeconds": 1,
+  "systemSummaryDataRefreshSeconds": 5
 }

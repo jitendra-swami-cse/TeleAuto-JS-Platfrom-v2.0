@@ -13,11 +13,13 @@ class BroadcastWorker {
   constructor() {
     this.intervalId = null;
     this.isRunning = false;
+    this.startedAt = null;
   }
 
   start() {
     if (this.intervalId) return;
     const intervalMs = (ConfigManager.appConfig.pollInterval || 15) * 1000;
+    this.startedAt = new Date();
     this.intervalId = setInterval(() => this.run(), intervalMs);
     console.log(`[BroadcastWorker] Started polling for QUEUED tasks every ${intervalMs / 1000} seconds.`);
   }
@@ -75,6 +77,7 @@ class BroadcastWorker {
     if (tasks.length === 0) return;
 
     const limitDeferrals = { global: 0, account: 0, destination: 0 };
+    const otherDeferrals = { accountCooldown: 0, mediaWait: 0, floodWait: 0 };
     let earliestReleaseAt = null;
     for (const task of tasks) {
       const destChannels = ConfigManager.destinationChannels || [];
@@ -96,6 +99,7 @@ class BroadcastWorker {
 
         const accountWaitSeconds = TelegramRateLimitManager.getRemainingSeconds(task.broadcasterAccountId);
         if (accountWaitSeconds > 0) {
+          otherDeferrals.accountCooldown += 1;
           task.status = 'QUEUED';
           task.startedAt = null;
           task.scheduledAt = new Date(Date.now() + accountWaitSeconds * 1000);
@@ -129,12 +133,14 @@ class BroadcastWorker {
         if (mediaStatus === 'NOT_REQUIRED') {
           sendTextOnly = true;
         } else if (mediaStatus === 'PENDING') {
+          otherDeferrals.mediaWait += 1;
           // Ensure the shared poller is alive, but do not start the media-wait
           // deadline until MediaDownloader actually claims this record.
           await ClientManager.startMediaDownloader();
           await this._deferForMedia(task, link, 'download has not started');
           continue;
         } else if (mediaStatus === 'PROCESSING') {
+          otherDeferrals.mediaWait += 1;
           const startedAt = link.mediaDownloadStartedAt ? new Date(link.mediaDownloadStartedAt).getTime() : null;
           if (!startedAt || !Number.isFinite(startedAt)) {
             // Legacy or incomplete state: wait for downloader recovery; no deadline without a start time.
@@ -213,6 +219,7 @@ class BroadcastWorker {
         const safeError = getSafeErrorMessage(error);
 
         if (floodWaitSeconds) {
+          otherDeferrals.floodWait += 1;
           TelegramRateLimitManager.deferAccount(task.broadcasterAccountId, floodWaitSeconds, 'broadcast');
           task.status = 'QUEUED';
           task.startedAt = null;
@@ -239,9 +246,22 @@ class BroadcastWorker {
       await this.checkLinkArchival(task.linkId);
     }
 
-    const deferredCount = Object.values(limitDeferrals).reduce((sum, count) => sum + count, 0);
+    const deferredCount = [
+      ...Object.values(limitDeferrals),
+      ...Object.values(otherDeferrals),
+    ].reduce((sum, count) => sum + count, 0);
+
     if (deferredCount > 0) {
-      Logger.debug(`[BroadcastWorker] ${deferredCount} queued task(s) deferred by configured limits (global=${limitDeferrals.global}, account=${limitDeferrals.account}, destination=${limitDeferrals.destination}); earliest retry=${earliestReleaseAt ? earliestReleaseAt.toLocaleString() : 'scheduled'}.`);
+      const retryText = earliestReleaseAt
+        ? `; earliest limit retry=${Logger.formatTimestamp(earliestReleaseAt)}`
+        : '';
+      Logger.info(
+        `[BroadcastWorker] Deferred ${deferredCount} task(s) this cycle | ` +
+        `limits=${Object.values(limitDeferrals).reduce((sum, count) => sum + count, 0)} ` +
+        `(global=${limitDeferrals.global}, account=${limitDeferrals.account}, destination=${limitDeferrals.destination}) | ` +
+        `account cooldown=${otherDeferrals.accountCooldown} | media wait=${otherDeferrals.mediaWait} | ` +
+        `FloodWait=${otherDeferrals.floodWait}${retryText}.`,
+      );
     }
   }
 

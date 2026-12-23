@@ -13,12 +13,18 @@ class MediaCleanupWorker {
   constructor() {
     this.intervalId = null;
     this.isRunning = false;
+    this.startedAt = null;
+    this.lastRunAt = null;
+    this.nextRunAt = null;
+    this.intervalMs = 5 * 60 * 1000;
   }
 
   start() {
+    if (this.intervalId) return;
     // Run every 5 minutes
-    const intervalMs = 5 * 60 * 1000;
-    this.intervalId = setInterval(() => this.run(), intervalMs);
+    this.startedAt = new Date();
+    this.nextRunAt = new Date(Date.now() + this.intervalMs);
+    this.intervalId = setInterval(() => this.run(), this.intervalMs);
     console.log("[MediaCleanupWorker] Started. Checking every 5 minutes.");
   }
 
@@ -32,6 +38,8 @@ class MediaCleanupWorker {
   async run() {
     if (this.isRunning) return;
     this.isRunning = true;
+    this.lastRunAt = new Date();
+    this.nextRunAt = new Date(Date.now() + this.intervalMs);
     try {
       await this.cleanup();
     } catch (err) {

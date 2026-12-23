@@ -6,10 +6,13 @@ class BroadcastTaskCreator {
   constructor() {
     this.intervalId = null;
     this.isRunning = false;
+    this.startedAt = null;
   }
 
   start() {
+    if (this.intervalId) return;
     const intervalMs = (ConfigManager.appConfig.pollInterval || 15) * 1000;
+    this.startedAt = new Date();
     this.intervalId = setInterval(() => this.run(), intervalMs);
     console.log(`[BroadcastTaskCreator] Started polling for COMPLETED links every ${intervalMs / 1000} seconds.`);
   }

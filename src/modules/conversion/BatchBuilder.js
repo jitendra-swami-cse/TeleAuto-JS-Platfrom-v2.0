@@ -7,11 +7,14 @@ class BatchBuilder {
   constructor() {
     this.intervalId = null;
     this.isRunning = false;
+    this.startedAt = null;
   }
 
   start() {
+    if (this.intervalId) return;
     // Run periodically based on config (default 15 seconds)
     const intervalMs = (ConfigManager.appConfig.pollInterval || 15) * 1000;
+    this.startedAt = new Date();
     this.intervalId = setInterval(() => this.run(), intervalMs);
     console.log(
       `[BatchBuilder] 🔄 Started polling for pending links every ${intervalMs / 1000} seconds.`,

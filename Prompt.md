@@ -92,3 +92,78 @@ I wan tsome more impovements in this program -
    what does MEDIA WINDOW, CONV WINDOW and BRD WINDOW stands for
 
 5. when program starts a file named as yyyy-MM-dd HH-mm TeleAutoSystemSummary.log must be created in logs folder with initial summary at apropriate instance, and after that till the program executing after each time interval (config.json) that file must get updated with new updated summary (configurable option overwriteSummaryLogs :true or if false then append the summary each time other wise overwrite.)
+
+# Logging system upgrade
+
+I want to change some things in the current logging system
+
+1. Current logging system is best for developer enviornment but the time format is not easy to understand so change that -
+   first i don't know which time zone it is using but i want it to be in india time
+   second current time is in format -> 2026-12-08 15:13:52.171 , i want in format -> HH:MM:SS dd-mm-yyyy
+   Tell me What "SYSTEM RSS" and "Inteval" means here in system symmary
+2. Broadcast Worker logs each and every deferred task that actually clutters the terminal is there any solution you have for that as i don't need that task id in terminal only the number of deferred task is usefull not the id.
+3. Current logging system is best for developer enviornment but not for production environment for that i want you to suggest me best what i suggent is logging should looks like a stable in which only the variable should change like ( But i want you to research other code bases on github and suggest me the best. after that edit the code base and give me update code files zip so i will replace them in my code base)
+   on 15:13:52 08-12-2026 the CLI should be as given below ->
+
+- This is about system summary which is currently somewhat like below -
+  ================ TELEAUTO SYSTEM SUMMARY ================
+  Started at: 15:13:52 08-12-2026 | Interval: 5 minute(s)
+  SYSTEM RSS 102.0 MB | Uptime 0h 15m 2s
+  ACCOUNTS Connected 2/2 | Disconnected 0
+  WORKERS ----->
+  MediaDownloader - STOPPED for 2 minutes 0 seconds
+  LinkConverter - RUNNING for 1 minutes 15 seconds
+  TaskCreator - RUNNING for 2 minutes 0 seconds
+  BroadcastWorker - RUNNING for 1 minutes 15 seconds
+  Deletion - RUNNING STOPPED for 2 minutes 0 seconds
+  Cleanup - RUNNING STOPPED for 3 minutes 0 seconds
+
+  Status ----->
+  Media download Pending - 0 | Processing - 0 | Active - 0/1 | Completed 65 | Failed 1
+  MONITORING New links recorded in interval: 12
+  CONVERSION Converted 0 | Sent 0 | Completed 6 | Failed 0
+  BROADCAST Queued 58 | Processing 0 | Completed 62 | Failed 0
+  DELETION Pending 59 | Completed 3 | Failed 0
+  TELEGRAM API FloodWait events in interval: 0
+  LAST ERROR None recorded
+
+  -=-=-=- last 5 lines of dev logs -=-=-=-=-
+  15:08:52.111 08-12-2026 [INFO] [BroadcastWorker] 7 Tasks deferred by global limit: minimum gap not reached (0.02 minutes); retry at 15:15:52 08-12-2026.
+  .
+  . here 4 more line of dev logs
+  .
+  .
+  -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+  ==========================================================
+
+  After one second only the variable should be updated and the logs will look like as below
+
+  ================ TELEAUTO SYSTEM SUMMARY ================
+  Started at: 15:13:53 08-12-2026 | Interval: 5 minute(s)
+  SYSTEM RSS 102.0 MB | Uptime 0h 15m 3s
+  ACCOUNTS Connected 2/2 | Disconnected 0
+  WORKERS ----->
+  MediaDownloader - STOPPED for 2 minutes and starts again after 1 minutes 59 seconds
+  LinkConverter - RUNNING for 1 minutes 17 seconds
+  TaskCreator - RUNNING for 2 minutes 2 seconds
+  BroadcastWorker - RUNNING for 1 minutes 16 seconds
+  Deletion - STOPPED for 2 minutes and starts again after 1 minutes 59 seconds
+  Cleanup - STOPPED for 3 minutes and starts again after 2 minutes 59 seconds
+
+  Status ----->
+  Media download Pending - 0 | Processing - 0 | Active - 0/1 | Completed 65 | Failed 1
+  MONITORING New links recorded in interval: 14
+  CONVERSION Converted 0 | Sent 0 | Completed 6 | Failed 0
+  BROADCAST Queued 58 | Processing 0 | Completed 62 | Failed 0
+  DELETION Pending 59 | Completed 3 | Failed 0
+  TELEGRAM API FloodWait events in interval: 0
+  LAST ERROR None recorded
+
+  -=-=-=- last 5 lines of dev logs -=-=-=-=-
+  15:13:53.111 08-12-2026 [INFO] [BroadcastWorker] 7 Tasks deferred by global limit: minimum gap not reached (0.02 minutes); retry at 15:15:52 08-12-2026.
+  .
+  . here 4 more line of dev logs
+  .
+  .
+  -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+  ==========================================================
